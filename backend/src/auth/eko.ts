@@ -99,7 +99,7 @@ async function call(
         ...authHeaders(cfg.accessKey),
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(8_000),
+      signal: AbortSignal.timeout(20_000), // Eko can take >8 s while still sending the SMS
     });
     const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     return { status: res.status, json };
@@ -125,9 +125,10 @@ export async function ekoSendOtp(cfg: EkoConfig, mobile: string): Promise<EkoOut
     csp_id: mobile,
     mobile,
   };
-  const outcome = outcomeOf(await call(cfg, "POST", "/tools/kyc/mobile/otp", body));
-  if (outcome.ok) rememberRef(mobile, ref);
-  return outcome;
+  // Remember the ref before calling: on a timeout Eko may still deliver the SMS,
+  // and Verify must reuse this ref or Eko answers "OTP not found".
+  rememberRef(mobile, ref);
+  return outcomeOf(await call(cfg, "POST", "/tools/kyc/mobile/otp", body));
 }
 
 export async function ekoVerifyOtp(cfg: EkoConfig, mobile: string, otp: string): Promise<EkoOutcome> {
