@@ -49,6 +49,8 @@ services:
       EKO_USER_CODE: ${EKO_USER_CODE:-}
       EKO_BASE_URL: ${EKO_BASE_URL:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      # GET /dashboard/csp-map (external map integration) — unset disables the route.
+      CSP_MAP_API_KEY: ${CSP_MAP_API_KEY:-}
     # Not exposed to the host — Caddy is the only public entry point.
 
   caddy:
