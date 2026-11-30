@@ -77,6 +77,8 @@ const PHONE_PATTERN = /^[6-9][0-9]{9}$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 /** Tenant a self-registered DC lands in — matches the seed fixtures' tenant so scoping stays consistent. */
 const SELF_REGISTER_TENANT_ID = "eko";
+/** Shared secret for GET /dashboard/csp-map (external map integration, no user login). Unset disables the route. */
+const CSP_MAP_API_KEY = process.env.CSP_MAP_API_KEY ?? "";
 /**
  * Eko's OTP is single-use: once ekoVerifyOtp succeeds, that code is consumed
  * on Eko's side. Self-registration can need a second /verify call (phone
@@ -155,6 +157,8 @@ export interface ServerDeps {
   repos: Repos;
   clock?: Clock;
   tokens?: TokenConfig;
+  /** Shared secret for GET /dashboard/csp-map. Defaults to CSP_MAP_API_KEY env (tests inject their own). */
+  cspMapApiKey?: string;
 }
 
 interface AuthedRequest extends FastifyRequest {
@@ -172,6 +176,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   const repos = deps.repos;
   const clock: Clock = deps.clock ?? (() => new Date());
   const tokens = deps.tokens ?? DEV_TOKEN_CONFIG;
+  const cspMapApiKey = deps.cspMapApiKey ?? CSP_MAP_API_KEY;
 
   /**
    * May this caller move a CSP's current assignment? Admin: always. Circle Head:
@@ -1388,6 +1393,32 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
             };
           });
         return reply.code(200).send({ items });
+      });
+
+      // ---- dashboard (C2 /dashboard/csp-map) ---------------------------------
+      // Read-only CSP coordinates for an external map integration (not a DC Visit
+      // App user). No login/session — a static shared key instead, since the
+      // caller isn't a person who can OTP in. Deliberately excludes dc_name/
+      // dc_phone and any other PII; code + coordinates + address/district only.
+      api.get("/dashboard/csp-map", async (req, reply) => {
+        if (!cspMapApiKey) {
+          return problem(reply, 503, "Service Unavailable", "CSP_MAP_API_KEY is not configured");
+        }
+        if (req.headers["x-api-key"] !== cspMapApiKey) {
+          return problem(reply, 401, "Unauthorized", "Missing or invalid x-api-key");
+        }
+        const all = await repos.listAllLocations(SELF_REGISTER_TENANT_ID);
+        const items = all
+          .filter((l) => l.type === "CSP" && Number.isFinite(l.coordinates?.lat) && Number.isFinite(l.coordinates?.lng))
+          .map((l) => ({
+            code: l.code,
+            lat: l.coordinates.lat,
+            lng: l.coordinates.lng,
+            coordinates_verified: l.coordinate_confidence !== "UNVERIFIED",
+            address: l.address ?? null,
+            district: l.district ?? null,
+          }));
+        return reply.code(200).send({ items, as_of: clock().toISOString() });
       });
 
       // ---- dashboard (C2 /dashboard/visits) ----------------------------------
