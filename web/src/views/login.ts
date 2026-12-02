@@ -24,8 +24,8 @@ export function renderLogin(root: HTMLElement, onLoggedIn: () => void): () => vo
           <button id="send-otp" type="button">Send OTP</button>
           <label>
             OTP
-            <input id="otp" name="otp" type="text" inputmode="numeric" maxlength="6"
-                   placeholder="6-digit OTP" autocomplete="one-time-code" required />
+            <input id="otp" name="otp" type="text" inputmode="numeric" maxlength="4"
+                   placeholder="4-digit OTP" autocomplete="one-time-code" required />
           </label>
           <div id="name-block" hidden>
             <label>
