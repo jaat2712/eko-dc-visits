@@ -82,6 +82,10 @@ export class MemoryRepos implements Repos {
     for (const u of this.users.values()) if (u.phone === phone) return u;
     return null;
   }
+  async findUserByUsername(username: string): Promise<User | null> {
+    for (const u of this.users.values()) if (u.username === username) return u;
+    return null;
+  }
   async listDcUsers(tenantId: TenantId, dcUserIds: "ALL" | ReadonlySet<string>): Promise<User[]> {
     return [...this.users.values()]
       .filter((u) => u.tenant_id === tenantId && u.role === "DC" && u.status === "ACTIVE")

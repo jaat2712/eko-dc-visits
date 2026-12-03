@@ -5,7 +5,7 @@
  * name field and resend verify with `name` (backend self-registers a DC and
  * remembers the already-proven OTP for a few minutes, so the same OTP works).
  */
-import { ApiError, requestOtp, verifyOtp } from '../api/client.ts';
+import { ApiError, loginWithPassword, requestOtp, verifyOtp } from '../api/client.ts';
 import { isNameRequired, normaliseName } from '../lib/auth.ts';
 import ekoLogo from '../assets/eko-logo.jpeg';
 
@@ -40,6 +40,20 @@ export function renderLogin(root: HTMLElement, onLoggedIn: () => void): () => vo
           <p id="login-status" class="status" role="status"></p>
           <p id="login-error" class="error" role="alert"></p>
         </form>
+        <form id="password-form" hidden>
+          <label>
+            Username
+            <input id="username" name="username" type="text" autocomplete="username" required />
+          </label>
+          <label>
+            Password
+            <input id="viewer-password" name="password" type="password" autocomplete="current-password" required />
+          </label>
+          <button id="password-submit" type="submit" class="btn-primary">Sign in</button>
+          <p id="password-status" class="status" role="status"></p>
+          <p id="password-error" class="error" role="alert"></p>
+        </form>
+        <button id="toggle-login-mode" type="button" class="link-btn">Viewer login (username &amp; password)</button>
       </div>
     </main>
   `;
@@ -118,6 +132,42 @@ export function renderLogin(root: HTMLElement, onLoggedIn: () => void): () => vo
       }
     } finally {
       verifyBtn.disabled = false;
+    }
+  });
+
+  // ---- viewer (username/password) login — toggled alongside the phone/OTP form.
+  const passwordForm = root.querySelector<HTMLFormElement>('#password-form')!;
+  const usernameEl = root.querySelector<HTMLInputElement>('#username')!;
+  const viewerPasswordEl = root.querySelector<HTMLInputElement>('#viewer-password')!;
+  const passwordSubmit = root.querySelector<HTMLButtonElement>('#password-submit')!;
+  const passwordStatus = root.querySelector<HTMLParagraphElement>('#password-status')!;
+  const passwordError = root.querySelector<HTMLParagraphElement>('#password-error')!;
+  const toggleBtn = root.querySelector<HTMLButtonElement>('#toggle-login-mode')!;
+
+  toggleBtn.addEventListener('click', () => {
+    const toPassword = form.hidden === false;
+    form.hidden = toPassword;
+    passwordForm.hidden = !toPassword;
+    toggleBtn.textContent = toPassword ? 'Phone login (OTP)' : 'Viewer login (username & password)';
+  });
+
+  passwordForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    passwordError.textContent = '';
+    passwordStatus.textContent = '';
+    passwordSubmit.disabled = true;
+    try {
+      await loginWithPassword(usernameEl.value.trim(), viewerPasswordEl.value);
+      onLoggedIn();
+    } catch (err) {
+      if (err instanceof ApiError) {
+        const p = err.problem;
+        passwordError.textContent = p.detail ? `${p.title}: ${p.detail}` : `${p.title} (HTTP ${p.status})`;
+      } else {
+        passwordError.textContent = err instanceof Error ? err.message : 'Unexpected error';
+      }
+    } finally {
+      passwordSubmit.disabled = false;
     }
   });
 

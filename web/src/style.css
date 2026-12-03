@@ -129,6 +129,16 @@ button:focus-visible {
   font-size: 0.8rem;
   margin: 0;
 }
+.link-btn {
+  background: none;
+  border: none;
+  color: var(--eko-orange-deep, #c2410c);
+  font-size: 0.8rem;
+  cursor: pointer;
+  margin-top: 1rem;
+  text-decoration: underline;
+  padding: 0;
+}
 
 /* ---- App shell ------------------------------------------------------- */
 .shell-head {

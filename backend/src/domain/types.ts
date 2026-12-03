@@ -8,7 +8,7 @@
 export type TenantId = string;
 
 export type LocationType = "LHO" | "RBO" | "BRANCH" | "CSP";
-export type Role = "DC" | "CIRCLE_HEAD" | "NATIONAL_HEAD" | "HR_ADMIN" | "CORPORATE_ADMIN" | "BANK_OFFICIAL";
+export type Role = "DC" | "CIRCLE_HEAD" | "NATIONAL_HEAD" | "HR_ADMIN" | "CORPORATE_ADMIN" | "BANK_OFFICIAL" | "VISITS_VIEWER";
 export type CoordinateConfidence = "UNVERIFIED" | "FIELD_CAPTURED" | "VERIFIED";
 export type LocationStatus = "ACTIVE" | "SUSPENDED" | "CLOSED" | "RELOCATED";
 export type UserStatus = "INVITED" | "ACTIVE" | "SUSPENDED" | "EXITED";
@@ -88,6 +88,9 @@ export interface User {
   home_lng?: number;
   /** Per-person grant for GET /dashboard/csp-locations (admin "CSPs near me"). */
   nearby_csps?: boolean;
+  /** Username/password login (VISITS_VIEWER and other web-only accounts); phone+OTP users leave these unset. */
+  username?: string | null;
+  password_hash?: string | null;
 }
 
 /** c1-entities/user-device.schema.json#/$defs/device */

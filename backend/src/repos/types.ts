@@ -57,6 +57,7 @@ export interface Repos {
   /** Batch lookup — one round-trip instead of N (dashboard joins). */
   listUsersByIds(tenantId: TenantId, ids: readonly string[]): Promise<User[]>;
   findUserByPhone(phone: string): Promise<User | null>;
+  findUserByUsername(username: string): Promise<User | null>;
 
   // devices (admin records; binding_state transitions allowed)
   insertDevice(d: Device): Promise<void>;

@@ -68,6 +68,8 @@ function tabsFor(role: Role): Array<{ hash: Route; label: string }> {
       return [overview, visits, live, attendance, complaints, scorecard];
     case 'CIRCLE_HEAD':
       return [attendance, visits, live, approvals, complaints, scorecard];
+    case 'VISITS_VIEWER':
+      return [visits]; // restricted login (C6): Visits only — enforced server-side too (server.ts requireAuth)
     default:
       // Spec (DC): Attendance FIRST; everything else locked until day start.
       return [attendance, visits, myCsps, scorecard];

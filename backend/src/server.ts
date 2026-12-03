@@ -18,11 +18,13 @@ import { computeScorecard, distinctCspVisits } from "./scorecard.js";
 import { kmForPoints } from "./distance.js";
 import { exactKmForPoints } from "./osrm.js";
 import { deriveAttendance, effectiveEndedAt } from "./attendance.js";
+import { verifyPassword } from "./password.js";
 
 /** Route inventory consumed by contracts:check (paths relative to servers[0].url = /api/v1). */
 export const IMPLEMENTED_ROUTES: ReadonlyArray<{ method: string; path: string }> = [
   { method: "post", path: "/auth/otp/request" },
   { method: "post", path: "/auth/otp/verify" },
+  { method: "post", path: "/auth/password/login" },
   { method: "post", path: "/auth/token/refresh" },
   { method: "get", path: "/master-data/locations" },
   { method: "get", path: "/master-data/csp-assignments" },
@@ -252,6 +254,12 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
       problem(reply, 401, "Unauthorized", "Device binding revoked (HG3)");
       return;
     }
+    // VISITS_VIEWER (C6): a restricted read-only login — Visits only, nothing
+    // else, enforced here rather than trusting the frontend's hidden tabs.
+    if (principal.role === "VISITS_VIEWER" && req.routeOptions.url !== "/api/v1/dashboard/visits") {
+      problem(reply, 403, "Forbidden", "This account can only view /dashboard/visits");
+      return;
+    }
     req.principal = principal;
   }
 
@@ -381,6 +389,45 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
           expires_at: new Date(now.getTime() + 30 * 24 * 3600 * 1000).toISOString(),
         });
 
+        return reply.code(200).send({ access_token, refresh_token, device_id: device.id, user });
+      });
+
+      // ---- auth (/auth/password/login) --------------------------------------
+      // Username/password login for web-only accounts with no phone to OTP
+      // (e.g. VISITS_VIEWER). Never mints DC/CIRCLE_HEAD/etc — those accounts
+      // sign in by phone only; this path only ever finds a pre-provisioned user.
+      api.post("/auth/password/login", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req, reply) => {
+        const body = (req.body ?? {}) as { username?: unknown; password?: unknown };
+        if (typeof body.username !== "string" || typeof body.password !== "string" || body.password.length === 0) {
+          return problem(reply, 400, "Bad Request", "username and password are required");
+        }
+        const fail = () => problem(reply, 401, "Unauthorized", "Invalid username or password");
+        const user = await repos.findUserByUsername(body.username.trim());
+        if (!user || !user.password_hash) return fail();
+        if (user.status !== "ACTIVE") return problem(reply, 401, "Unauthorized", "Account inactive");
+        if (!(await verifyPassword(body.password, user.password_hash))) return fail();
+
+        await repos.markUserDevicesReplaced(user.tenant_id, user.id);
+        const device = {
+          id: randomUUID(),
+          tenant_id: user.tenant_id,
+          user_id: user.id,
+          hardware: { manufacturer: "web", model: "password-login", os_version: "unknown" },
+          binding_state: "BOUND" as const,
+        };
+        await repos.insertDevice(device);
+
+        const principal: Principal = { user_id: user.id, tenant_id: user.tenant_id, role: user.role, device_id: device.id };
+        const now = clock();
+        const access_token = await signAccessToken(tokens, principal, now);
+        const refresh_token = newRefreshToken();
+        await repos.insertRefreshToken({
+          token: refresh_token,
+          tenant_id: user.tenant_id,
+          user_id: user.id,
+          device_id: device.id,
+          expires_at: new Date(now.getTime() + 30 * 24 * 3600 * 1000).toISOString(),
+        });
         return reply.code(200).send({ access_token, refresh_token, device_id: device.id, user });
       });
 

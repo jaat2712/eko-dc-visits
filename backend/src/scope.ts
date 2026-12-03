@@ -13,6 +13,8 @@
  *   CORPORATE_ADMIN → tenant root
  *   HR_ADMIN        → attendance-only (no visit/location scope in M0/M1)
  *   BANK_OFFICIAL   → per-bank read (M2; empty scope until then)
+ *   VISITS_VIEWER   → tenant root, read-only; server.ts further restricts this
+ *                     role to GET /dashboard/visits alone (no other endpoint)
  */
 import type { LocationNode, Principal } from "./domain/types.js";
 import type { Repos, Scope } from "./repos/types.js";
@@ -34,9 +36,9 @@ function withAncestors(locationIds: Set<string>, all: LocationNode[]): Set<strin
 export async function resolveScope(repos: Repos, principal: Principal, now: Date): Promise<Scope> {
   const tenant_id = principal.tenant_id;
 
-  if (principal.role === "CORPORATE_ADMIN" || principal.role === "NATIONAL_HEAD") {
-    // NATIONAL_HEAD is read-everything (C6); writes are gated per-endpoint
-    // (e.g. sync-batch create is DC-only), not via scope.
+  if (principal.role === "CORPORATE_ADMIN" || principal.role === "NATIONAL_HEAD" || principal.role === "VISITS_VIEWER") {
+    // NATIONAL_HEAD/VISITS_VIEWER are read-everything (C6); writes are gated
+    // per-endpoint (e.g. sync-batch create is DC-only), not via scope.
     return { tenant_id, dc_user_ids: "ALL", location_ids: "ALL" };
   }
 

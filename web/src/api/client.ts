@@ -32,7 +32,7 @@ export interface GeoPoint {
 }
 
 /** c1-entities/common.schema.json#/$defs/role */
-export type Role = 'DC' | 'CIRCLE_HEAD' | 'NATIONAL_HEAD' | 'HR_ADMIN' | 'CORPORATE_ADMIN' | 'BANK_OFFICIAL'; // contracts v0.2.0 (design 0001)
+export type Role = 'DC' | 'CIRCLE_HEAD' | 'NATIONAL_HEAD' | 'HR_ADMIN' | 'CORPORATE_ADMIN' | 'BANK_OFFICIAL' | 'VISITS_VIEWER'; // contracts v0.2.0 (design 0001)
 
 /** c1-entities/user-device.schema.json#/$defs/user */
 export interface User {
@@ -380,6 +380,22 @@ export async function verifyOtp(phone: string, otp: string, name?: string): Prom
     },
   };
   const data = (await request({ method: 'POST', path: '/auth/otp/verify', body })) as LoginResponse;
+  storeSession({
+    access_token: data.access_token,
+    refresh_token: data.refresh_token,
+    device_id: data.device_id,
+    user: data.user,
+  });
+  return data;
+}
+
+/** POST /auth/password/login → session. For web-only, no-phone accounts (e.g. VISITS_VIEWER). */
+export async function loginWithPassword(username: string, password: string): Promise<LoginResponse> {
+  const data = (await request({
+    method: 'POST',
+    path: '/auth/password/login',
+    body: { username, password },
+  })) as LoginResponse;
   storeSession({
     access_token: data.access_token,
     refresh_token: data.refresh_token,

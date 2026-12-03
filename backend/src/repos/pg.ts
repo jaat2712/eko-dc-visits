@@ -57,6 +57,8 @@ function userFromRow(r: Row): User {
     home_lat: (r.home_lat as number | null) ?? undefined,
     home_lng: (r.home_lng as number | null) ?? undefined,
     nearby_csps: (r.nearby_csps as boolean | null) ?? undefined,
+    username: (r.username as string | null) ?? undefined,
+    password_hash: (r.password_hash as string | null) ?? undefined,
   };
 }
 
@@ -103,10 +105,10 @@ export class PgRepos implements Repos {
   // --- users
   async insertUser(u: User): Promise<void> {
     await this.pool.query(
-      `INSERT INTO users (id, tenant_id, name, phone, employee_code, role, scope_location_id, status, dashboard_url, home_lat, home_lng)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (id) DO NOTHING`,
+      `INSERT INTO users (id, tenant_id, name, phone, employee_code, role, scope_location_id, status, dashboard_url, home_lat, home_lng, username, password_hash)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (id) DO NOTHING`,
       [u.id, u.tenant_id, u.name, u.phone, u.employee_code ?? null, u.role, u.scope_location_id ?? null, u.status,
-       u.dashboard_url ?? null, u.home_lat ?? null, u.home_lng ?? null],
+       u.dashboard_url ?? null, u.home_lat ?? null, u.home_lng ?? null, u.username ?? null, u.password_hash ?? null],
     );
   }
   async getUserById(tenantId: TenantId, id: string): Promise<User | null> {
@@ -123,6 +125,10 @@ export class PgRepos implements Repos {
   }
   async findUserByPhone(phone: string): Promise<User | null> {
     const { rows } = await this.pool.query(`SELECT * FROM users WHERE phone = $1 LIMIT 1`, [phone]);
+    return rows[0] ? userFromRow(rows[0] as Row) : null;
+  }
+  async findUserByUsername(username: string): Promise<User | null> {
+    const { rows } = await this.pool.query(`SELECT * FROM users WHERE username = $1 LIMIT 1`, [username]);
     return rows[0] ? userFromRow(rows[0] as Row) : null;
   }
 
