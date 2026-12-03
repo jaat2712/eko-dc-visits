@@ -578,6 +578,7 @@ export interface OverviewResponse {
     visits_today: number;
     km_today?: number;
     km_mtd?: number;
+    battery_pct?: number | null;
   }>;
 }
 

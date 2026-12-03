@@ -1095,10 +1095,11 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
         const dcIds = dcs.map((d) => d.id);
         const monthStart = `${q.date!.slice(0, 7)}-01`;
         // One batched read for the whole tenant's attendance + km — not 2×N.
-        const [attendanceDays, trackByDc, trackByDcMtd] = await Promise.all([
+        const [attendanceDays, trackByDc, trackByDcMtd, liveLocations] = await Promise.all([
           repos.getAttendanceDaysForDcDates(scope.tenant_id, dcIds, [q.date]),
           repos.listTrackPointsForDcsDate(scope.tenant_id, dcIds, q.date),
           repos.listTrackPointsForDcsRange(scope.tenant_id, dcIds, monthStart, q.date),
+          repos.listLiveLocationsForDcs(scope.tenant_id, "ALL"),
         ]);
         const statusOf = (dcId: string): "NOT_STARTED" | "ON_DUTY" | "ENDED" => {
           const day = attendanceDays.get(`${dcId}|${q.date!}`);
@@ -1173,6 +1174,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
             visits_today: visits.filter((v) => v.dc_user_id === dc.id).length,
             km_today: kmForPoints(trackByDc.get(dc.id) ?? []),
             km_mtd: kmForPoints(trackByDcMtd.get(dc.id) ?? []),
+            battery_pct: liveLocations.get(dc.id)?.battery_pct ?? null,
           })),
         });
       });

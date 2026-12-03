@@ -27,7 +27,7 @@ export function renderOverviewView(root: HTMLElement): () => void {
 
       <h2 class="section-title">DCs</h2>
       <table class="visits">
-        <thead><tr><th>DC</th><th>Attendance</th><th>CSPs assigned</th><th>Visits today</th><th title="Provisional — GPS straight-line estimate, not for reimbursement">KM today</th><th title="Provisional — GPS straight-line estimate, month to date, not for reimbursement">KM MTD</th></tr></thead>
+        <thead><tr><th>DC</th><th>Attendance</th><th>CSPs assigned</th><th>Visits today</th><th title="Provisional — GPS straight-line estimate, not for reimbursement">KM today</th><th title="Provisional — GPS straight-line estimate, month to date, not for reimbursement">KM MTD</th><th>Battery</th></tr></thead>
         <tbody id="ov-dcs"></tbody>
       </table>
 
@@ -77,7 +77,7 @@ export function renderOverviewView(root: HTMLElement): () => void {
       ...d.assignments_by_dc.map((r) => {
         const tr = document.createElement('tr');
         const chip = attendanceChip(r.attendance);
-        tr.append(td(r.dc_name), tdChip(chip.label, chip.className, chip.title), td(String(r.csp_count)), td(String(r.visits_today)), td(r.km_today === undefined ? '—' : `${r.km_today} km`), td(r.km_mtd === undefined ? '—' : `${r.km_mtd} km`));
+        tr.append(td(r.dc_name), tdChip(chip.label, chip.className, chip.title), td(String(r.csp_count)), td(String(r.visits_today)), td(r.km_today === undefined ? '—' : `${r.km_today} km`), td(r.km_mtd === undefined ? '—' : `${r.km_mtd} km`), td(r.battery_pct == null ? '—' : `${r.battery_pct}%`));
         return tr;
       }),
     );
