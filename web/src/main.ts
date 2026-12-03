@@ -8,7 +8,7 @@
  *   HR_ADMIN                                           → Attendance only
  */
 import './style.css';
-import { clearSession, getOverview, getSession, setUnauthorizedHandler, type Role } from './api/client.ts';
+import { clearSession, getOverview, getSession, setUnauthorizedHandler, listComplaints, type Role } from './api/client.ts';
 import { todayIstDate } from './lib/format.ts';
 import { renderLogin } from './views/login.ts';
 import { renderDayView } from './views/day.ts';
@@ -192,6 +192,68 @@ setUnauthorizedHandler(() => navigate('#/login'));
 
 window.addEventListener('hashchange', route);
 route();
+startComplaintWatcher();
+
+// ---- new-complaint popup: polls regardless of the active tab, so an admin
+// sees it even when sitting on Overview/Live Tracking instead of Complaints.
+const COMPLAINT_WATCH_MS = 20_000;
+const LAST_SEEN_KEY = 'eko.complaints.lastSeenAt';
+let complaintWatchStarted = false;
+
+function canSeeComplaints(role: Role): boolean {
+  return role === 'CORPORATE_ADMIN' || role === 'NATIONAL_HEAD' || role === 'CIRCLE_HEAD';
+}
+
+function showComplaintToast(count: number): void {
+  const toast = document.createElement('div');
+  toast.className = 'complaint-toast';
+  const msg = document.createElement('span');
+  msg.textContent = count === 1 ? 'New complaint from a CSP' : `${count} new complaints from CSPs`;
+  const view = document.createElement('a');
+  view.href = '#/complaints';
+  view.textContent = 'View';
+  view.addEventListener('click', () => toast.remove());
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = '×';
+  close.setAttribute('aria-label', 'Dismiss');
+  close.addEventListener('click', () => toast.remove());
+  toast.append(msg, view, close);
+  document.body.append(toast);
+  setTimeout(() => toast.remove(), 15_000);
+}
+
+function startComplaintWatcher(): void {
+  if (complaintWatchStarted) return;
+  complaintWatchStarted = true;
+
+  async function tick(): Promise<void> {
+    const session = getSession();
+    if (!session || !canSeeComplaints(session.user.role)) return;
+    try {
+      const to = todayIstDate();
+      const from = todayIstDate(new Date(Date.now() - 86_400_000)); // yesterday+today covers late-sync
+      const res = await listComplaints(from, to);
+      const lastSeen = localStorage.getItem(LAST_SEEN_KEY);
+      if (lastSeen === null) {
+        // First run this session: don't flood with history, just set the watermark.
+        const newest = res.items[0]?.created_at ?? new Date().toISOString();
+        localStorage.setItem(LAST_SEEN_KEY, newest);
+        return;
+      }
+      const fresh = res.items.filter((c) => c.created_at > lastSeen);
+      if (fresh.length > 0) {
+        showComplaintToast(fresh.length);
+        localStorage.setItem(LAST_SEEN_KEY, fresh[0]!.created_at); // items are newest-first
+      }
+    } catch {
+      // transient network/auth errors shouldn't spam the user; just try again next tick
+    }
+  }
+
+  void tick();
+  setInterval(() => void tick(), COMPLAINT_WATCH_MS);
+}
 
 function escapeHtml(s: string): string {
   return s

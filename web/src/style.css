@@ -529,3 +529,38 @@ table.visits tbody tr:hover td {
   font-weight: 700;
   color: var(--eko-orange-deep);
 }
+
+.complaint-toast {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  background: var(--eko-orange-deep, #c2410c);
+  color: #fff;
+  padding: 0.7rem 1rem;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  font-size: 0.9rem;
+  animation: complaint-toast-in 0.2s ease-out;
+}
+.complaint-toast a {
+  color: #fff;
+  font-weight: 700;
+  text-decoration: underline;
+}
+.complaint-toast button {
+  background: none;
+  border: none;
+  color: #fff;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 0.2rem;
+}
+@keyframes complaint-toast-in {
+  from { transform: translateY(-12px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
