@@ -739,6 +739,7 @@ export async function listLiveLocations(staleAfterS?: number, signal?: AbortSign
 
 /** C2 GET /dashboard/complaints. CSP complaints the DCs wrote in the app (0.20.0+), newest first, server-scoped (C6). */
 export type ComplaintCategory = 'DEVICE' | 'PAYMENT' | 'COMMISSION' | 'SUPPORT' | 'TRAINING' | 'OTHER';
+export type ComplaintStatus = 'OPEN' | 'RESOLVED' | 'NOT_RESOLVED';
 export interface ComplaintRow {
   id: string;
   created_at: string;
@@ -750,6 +751,9 @@ export interface ComplaintRow {
   district: string | null;
   category: ComplaintCategory;
   text: string;
+  status: ComplaintStatus;
+  resolution_note: string | null;
+  resolved_at: string | null;
 }
 export interface ComplaintsResponse {
   from: string;
@@ -765,6 +769,16 @@ export async function listComplaints(from: string, to: string, signal?: AbortSig
     auth: true,
     signal,
   })) as ComplaintsResponse;
+}
+
+/** POST /dashboard/complaints/:id/resolution (CORPORATE_ADMIN/NATIONAL_HEAD). Adds a status history row. */
+export async function setComplaintResolution(id: string, status: 'RESOLVED' | 'NOT_RESOLVED', note?: string): Promise<void> {
+  await request({
+    method: 'POST',
+    path: `/dashboard/complaints/${encodeURIComponent(id)}/resolution`,
+    auth: true,
+    body: { status, ...(note ? { note } : {}) },
+  });
 }
 
 /** C2 GET /dashboard/csps (v0.13.0). Admin "All CSPs" in calling-sheet order; CSP operators are anonymous, the DC is a named official. */

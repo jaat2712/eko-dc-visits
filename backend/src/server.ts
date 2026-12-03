@@ -40,6 +40,8 @@ export const IMPLEMENTED_ROUTES: ReadonlyArray<{ method: string; path: string }>
   { method: "get", path: "/dashboard/csp-locations" },
   { method: "get", path: "/dashboard/live-locations" },
   { method: "get", path: "/dashboard/complaints" },
+  { method: "post", path: "/dashboard/complaints/:id/resolution" },
+  { method: "get", path: "/dashboard/km-exact" },
   { method: "get", path: "/dashboard/route-history" },
   { method: "get", path: "/dc/csp-details" },
   { method: "get", path: "/dc/nearest-csp" },
@@ -1297,14 +1299,16 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
         const fromIso = new Date(`${from}T00:00:00+05:30`).toISOString();
         const toIso = new Date(new Date(`${to}T00:00:00+05:30`).getTime() + 86_400_000).toISOString();
         const complaints = await repos.listCspComplaints(scope.tenant_id, scope.dc_user_ids, fromIso, toIso);
-        const [locs, dcs] = await Promise.all([
+        const [locs, dcs, resolutions] = await Promise.all([
           repos.listLocationsByIds(scope.tenant_id, [...new Set(complaints.map((c) => c.location_id))]),
           repos.listUsersByIds(scope.tenant_id, [...new Set(complaints.map((c) => c.dc_user_id))]),
+          repos.latestComplaintResolutions(scope.tenant_id, complaints.map((c) => c.id)),
         ]);
         const locById = new Map(locs.map((l) => [l.id, l]));
         const dcById = new Map(dcs.map((u) => [u.id, u]));
         const items = complaints.map((c) => {
           const loc = locById.get(c.location_id);
+          const resolution = resolutions.get(c.id);
           return {
             id: c.id,
             created_at: c.timestamps.device_wall_time,
@@ -1316,9 +1320,38 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
             district: loc?.district ?? null,
             category: c.category,
             text: c.text,
+            status: resolution?.status ?? "OPEN",
+            resolution_note: resolution?.note ?? null,
+            resolved_at: resolution?.resolved_at ?? null,
           };
         });
         return reply.code(200).send({ from, to, items });
+      });
+
+      // ---- dashboard complaint resolution (admin marks resolved/not resolved) -
+      // Append-only (migration 014): every click adds a new history row, never
+      // edits one in place, so "who said what, when" is never lost.
+      api.post("/dashboard/complaints/:id/resolution", { preHandler: requireAuth }, async (req: AuthedRequest, reply) => {
+        const principal = req.principal!;
+        if (principal.role !== "CORPORATE_ADMIN" && principal.role !== "NATIONAL_HEAD") {
+          return problem(reply, 403, "Forbidden", "Only tenant-root admins can set complaint status");
+        }
+        const { id } = req.params as { id: string };
+        const body = req.body as { status?: string; note?: string };
+        if (body.status !== "RESOLVED" && body.status !== "NOT_RESOLVED") {
+          return problem(reply, 400, "Bad Request", "status must be RESOLVED or NOT_RESOLVED");
+        }
+        const scope = await resolveScope(repos, principal, clock());
+        await repos.insertComplaintResolution({
+          id: randomUUID(),
+          tenant_id: scope.tenant_id,
+          complaint_id: id,
+          status: body.status,
+          ...(body.note ? { note: body.note } : {}),
+          resolved_by_user_id: principal.user_id,
+          resolved_at: clock().toISOString(),
+        });
+        return reply.code(200).send({ id, status: body.status });
       });
 
       // ---- dashboard route history (bounded, one DC, one IST date) -----------

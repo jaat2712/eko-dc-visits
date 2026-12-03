@@ -13,6 +13,7 @@ import type {
   StoredAttendanceEvent,
   StoredCheckoutEvent,
   StoredCspComplaint,
+  StoredComplaintResolution,
   StoredTrackChunk,
   StoredVisitPhoto,
   TrackPoint,
@@ -187,6 +188,11 @@ export interface Repos {
   listCspComplaints(tenantId: TenantId, dcIds: "ALL" | ReadonlySet<string>, fromIso: string, toIso: string): Promise<StoredCspComplaint[]>;
   /** Earliest checkout device_wall_time per visit id — deterministic regardless of arrival order. */
   checkoutTimesForVisits(tenantId: TenantId, visitIds: string[]): Promise<Map<string, string>>;
+
+  /** Admin-set complaint status (migration 014): append-only history, newest row wins. */
+  insertComplaintResolution(r: StoredComplaintResolution): Promise<void>;
+  /** Latest resolution per complaint id, keyed by complaint_id; absent = still open. */
+  latestComplaintResolutions(tenantId: TenantId, complaintIds: string[]): Promise<Map<string, StoredComplaintResolution>>;
 
   // sync op dedupe (C3 §3: duplicate replays byte-identical dispositions)
   getOpDisposition(tenantId: TenantId, opId: string): Promise<OpDisposition | null>;

@@ -13,6 +13,7 @@ import type {
   StoredAttendanceEvent,
   StoredCheckoutEvent,
   StoredCspComplaint,
+  StoredComplaintResolution,
   StoredTrackChunk,
   StoredVisitPhoto,
   TrackPoint,
@@ -443,6 +444,21 @@ export class MemoryRepos implements Repos {
         return c.tenant_id === tenantId && t >= from && t < to && (dcIds === "ALL" || dcIds.has(c.dc_user_id));
       })
       .sort((a, b) => b.timestamps.device_wall_time.localeCompare(a.timestamps.device_wall_time) || a.id.localeCompare(b.id));
+  }
+  private complaintResolutions = new Map<string, StoredComplaintResolution>();
+  async insertComplaintResolution(r: StoredComplaintResolution): Promise<void> {
+    const k = this.key(r.tenant_id, r.id);
+    if (!this.complaintResolutions.has(k)) this.complaintResolutions.set(k, r);
+  }
+  async latestComplaintResolutions(tenantId: TenantId, complaintIds: string[]): Promise<Map<string, StoredComplaintResolution>> {
+    const want = new Set(complaintIds);
+    const out = new Map<string, StoredComplaintResolution>();
+    for (const r of this.complaintResolutions.values()) {
+      if (r.tenant_id !== tenantId || !want.has(r.complaint_id)) continue;
+      const cur = out.get(r.complaint_id);
+      if (!cur || r.resolved_at > cur.resolved_at) out.set(r.complaint_id, r);
+    }
+    return out;
   }
   async insertCheckoutEventIfAbsent(e: StoredCheckoutEvent): Promise<void> {
     const k = this.key(e.tenant_id, e.id);

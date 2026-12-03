@@ -398,6 +398,17 @@ export interface StoredCspComplaint extends CspComplaint {
   timestamps: EvidenceTimestamps & { server_received_at: string };
 }
 
+/** Admin-set complaint status (migration 014). Append-only: newest resolved_at wins. */
+export interface StoredComplaintResolution {
+  id: string;
+  tenant_id: TenantId;
+  complaint_id: string;
+  status: "RESOLVED" | "NOT_RESOLVED";
+  note?: string;
+  resolved_by_user_id: string;
+  resolved_at: string;
+}
+
 /** C3 §2 batch envelope (subset typing; ajv on op payloads is the gate). */
 export interface SyncOp {
   op_id: string;

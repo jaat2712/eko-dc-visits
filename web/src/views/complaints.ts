@@ -4,7 +4,7 @@
  *
  * Scoping is SERVER-SIDE (C6); this view renders exactly what the API returns.
  */
-import { ApiError, listComplaints, type ComplaintCategory, type ComplaintRow } from '../api/client.ts';
+import { ApiError, listComplaints, setComplaintResolution, type ComplaintCategory, type ComplaintRow } from '../api/client.ts';
 import { formatIstDateTime, todayIstDate } from '../lib/format.ts';
 
 export const CATEGORY_LABEL: Record<ComplaintCategory, string> = {
@@ -31,7 +31,7 @@ export function renderComplaintsView(root: HTMLElement): () => void {
       <p id="cmp-summary" class="status"></p>
       <table class="visits">
         <thead>
-          <tr><th>Date (IST)</th><th>DC</th><th>CSP</th><th>District</th><th>Type</th><th>Complaint</th></tr>
+          <tr><th>Date (IST)</th><th>DC</th><th>CSP</th><th>District</th><th>Type</th><th>Complaint</th><th>Status</th><th>Mark</th></tr>
         </thead>
         <tbody id="cmp-body"></tbody>
       </table>
@@ -53,6 +53,22 @@ export function renderComplaintsView(root: HTMLElement): () => void {
 
   let inflight: AbortController | null = null;
 
+  const STATUS_LABEL: Record<ComplaintRow['status'], string> = {
+    OPEN: 'Open',
+    RESOLVED: 'Resolved',
+    NOT_RESOLVED: 'Not resolved',
+  };
+
+  async function mark(id: string, status: 'RESOLVED' | 'NOT_RESOLVED'): Promise<void> {
+    try {
+      await setComplaintResolution(id, status);
+      await load();
+    } catch (err) {
+      errorMsg.textContent = err instanceof ApiError ? err.message : 'Could not update status';
+      errorBox.hidden = false;
+    }
+  }
+
   function render(rows: readonly ComplaintRow[]): void {
     errorBox.hidden = true;
     emptyEl.hidden = rows.length > 0;
@@ -60,6 +76,23 @@ export function renderComplaintsView(root: HTMLElement): () => void {
     tbody.replaceChildren(
       ...rows.map((r) => {
         const tr = document.createElement('tr');
+        const statusCell = document.createElement('td');
+        statusCell.className = `status-${r.status.toLowerCase()}`;
+        statusCell.textContent = STATUS_LABEL[r.status];
+
+        const actionsCell = document.createElement('td');
+        const resolvedBtn = document.createElement('button');
+        resolvedBtn.type = 'button';
+        resolvedBtn.textContent = 'Resolved';
+        resolvedBtn.disabled = r.status === 'RESOLVED';
+        resolvedBtn.addEventListener('click', () => void mark(r.id, 'RESOLVED'));
+        const notResolvedBtn = document.createElement('button');
+        notResolvedBtn.type = 'button';
+        notResolvedBtn.textContent = 'Not resolved';
+        notResolvedBtn.disabled = r.status === 'NOT_RESOLVED';
+        notResolvedBtn.addEventListener('click', () => void mark(r.id, 'NOT_RESOLVED'));
+        actionsCell.append(resolvedBtn, notResolvedBtn);
+
         tr.append(
           td(formatIstDateTime(r.created_at)),
           td(r.dc_name),
@@ -67,6 +100,8 @@ export function renderComplaintsView(root: HTMLElement): () => void {
           td(r.district ?? '—'),
           td(CATEGORY_LABEL[r.category] ?? r.category),
           td(r.text),
+          statusCell,
+          actionsCell,
         );
         return tr;
       }),

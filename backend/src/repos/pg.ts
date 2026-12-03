@@ -25,6 +25,7 @@ import type {
   StoredAttendanceEvent,
   StoredCheckoutEvent,
   StoredCspComplaint,
+  StoredComplaintResolution,
   StoredTrackChunk,
   StoredVisitPhoto,
   TrackPoint,
@@ -796,6 +797,37 @@ export class PgRepos implements Repos {
         server_received_at: (r.server_received_at as Date).toISOString(),
       } as StoredCspComplaint["timestamps"],
     }));
+  }
+  async insertComplaintResolution(r: StoredComplaintResolution): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO csp_complaint_resolutions (id, tenant_id, complaint_id, status, note, resolved_by_user_id, resolved_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)
+       ON CONFLICT (id) DO NOTHING`,
+      [r.id, r.tenant_id, r.complaint_id, r.status, r.note ?? null, r.resolved_by_user_id, r.resolved_at],
+    );
+  }
+  async latestComplaintResolutions(tenantId: TenantId, complaintIds: string[]): Promise<Map<string, StoredComplaintResolution>> {
+    const out = new Map<string, StoredComplaintResolution>();
+    if (complaintIds.length === 0) return out;
+    const { rows } = await this.pool.query(
+      `SELECT DISTINCT ON (complaint_id) id, tenant_id, complaint_id, status, note, resolved_by_user_id, resolved_at
+       FROM csp_complaint_resolutions
+       WHERE tenant_id = $1 AND complaint_id = ANY($2::uuid[])
+       ORDER BY complaint_id, resolved_at DESC`,
+      [tenantId, complaintIds],
+    );
+    for (const r of rows as Row[]) {
+      out.set(r.complaint_id as string, {
+        id: r.id as string,
+        tenant_id: r.tenant_id as string,
+        complaint_id: r.complaint_id as string,
+        status: r.status as StoredComplaintResolution["status"],
+        ...(r.note ? { note: r.note as string } : {}),
+        resolved_by_user_id: r.resolved_by_user_id as string,
+        resolved_at: (r.resolved_at as Date).toISOString(),
+      });
+    }
+    return out;
   }
   async insertVisitPhotoIfAbsent(p: StoredVisitPhoto): Promise<void> {
     await this.pool.query(
