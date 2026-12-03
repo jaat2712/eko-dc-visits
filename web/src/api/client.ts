@@ -592,6 +592,30 @@ export async function getOverview(date: string, signal?: AbortSignal): Promise<O
   })) as OverviewResponse;
 }
 
+export interface KmExactResponse {
+  date: string;
+  dcs: Array<{
+    dc_user_id: string;
+    dc_name: string;
+    km_today_exact: number | null;
+    km_mtd_exact: number | null;
+  }>;
+}
+
+/**
+ * GET /dashboard/km-exact?date= — on-demand OSRM map-matched road distance.
+ * Button-triggered only; never poll this (public OSRM demo server, rate-limited).
+ */
+export async function getKmExact(date: string, signal?: AbortSignal): Promise<KmExactResponse> {
+  const qs = new URLSearchParams({ date });
+  return (await request({
+    method: 'GET',
+    path: `/dashboard/km-exact?${qs.toString()}`,
+    auth: true,
+    signal,
+  })) as KmExactResponse;
+}
+
 /** GET /master-data/csp-assignments (C2 v0.2.0). DC own; Circle Head circle's. */
 export async function listCspAssignments(signal?: AbortSignal): Promise<CspAssignmentsResponse> {
   return (await request({

@@ -16,6 +16,7 @@ import { ekoSendOtp, ekoVerifyOtp, loadEkoConfig } from "./auth/eko.js";
 import { haversineMeters, istDateOf } from "./geo.js";
 import { computeScorecard, distinctCspVisits } from "./scorecard.js";
 import { kmForPoints } from "./distance.js";
+import { exactKmForPoints } from "./osrm.js";
 import { deriveAttendance, effectiveEndedAt } from "./attendance.js";
 
 /** Route inventory consumed by contracts:check (paths relative to servers[0].url = /api/v1). */
@@ -1174,6 +1175,37 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
             km_mtd: kmForPoints(trackByDcMtd.get(dc.id) ?? []),
           })),
         });
+      });
+
+      // ---- dashboard (on-demand exact/map-matched km, via public OSRM) -------
+      // Never polled; the admin clicks a button to compute this, so it never
+      // hammers the free public OSRM demo server the way a 10s poll would.
+      api.get("/dashboard/km-exact", { preHandler: requireAuth }, async (req: AuthedRequest, reply) => {
+        const principal = req.principal!;
+        if (principal.role !== "CORPORATE_ADMIN" && principal.role !== "NATIONAL_HEAD") {
+          return problem(reply, 403, "Forbidden", "Overview is a tenant-root view");
+        }
+        const q = req.query as { date?: string };
+        if (!q.date || !DATE_PATTERN.test(q.date)) {
+          return problem(reply, 400, "Bad Request", "date (YYYY-MM-DD, IST calendar date) is required");
+        }
+        const scope = await resolveScope(repos, principal, clock());
+        const dcs = await repos.listDcUsers(scope.tenant_id, "ALL");
+        const dcIds = dcs.map((d) => d.id);
+        const monthStart = `${q.date!.slice(0, 7)}-01`;
+        const [trackByDc, trackByDcMtd] = await Promise.all([
+          repos.listTrackPointsForDcsDate(scope.tenant_id, dcIds, q.date),
+          repos.listTrackPointsForDcsRange(scope.tenant_id, dcIds, monthStart, q.date),
+        ]);
+        const results = await Promise.all(
+          dcs.map(async (dc) => ({
+            dc_user_id: dc.id,
+            dc_name: dc.name,
+            km_today_exact: await exactKmForPoints(trackByDc.get(dc.id) ?? []),
+            km_mtd_exact: await exactKmForPoints(trackByDcMtd.get(dc.id) ?? []),
+          })),
+        );
+        return reply.code(200).send({ date: q.date, dcs: results });
       });
 
       // ---- dashboard (C2 /dashboard/scorecard, design 0002 dc_score_v1) ------

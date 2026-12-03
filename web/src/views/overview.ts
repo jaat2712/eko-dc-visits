@@ -4,7 +4,7 @@
  * outcomes, CSP assignment coverage, per-circle and per-DC rollups, banks.
  * One payload, every headline number; 10 s polling like every live surface.
  */
-import { ApiError, getOverview, type OverviewResponse } from '../api/client.ts';
+import { ApiError, getOverview, getKmExact, type OverviewResponse } from '../api/client.ts';
 import { todayIstDate } from '../lib/format.ts';
 import { attendanceChip } from '../lib/chips.ts';
 
@@ -26,8 +26,12 @@ export function renderOverviewView(root: HTMLElement): () => void {
       <div id="ov-stats" class="cards ov-cards"></div>
 
       <h2 class="section-title">DCs</h2>
+      <p>
+        <button id="ov-exact-btn" type="button">Calculate exact KM (OSRM)</button>
+        <span id="ov-exact-status" class="status"></span>
+      </p>
       <table class="visits">
-        <thead><tr><th>DC</th><th>Attendance</th><th>CSPs assigned</th><th>Visits today</th><th title="Provisional — GPS straight-line estimate, not for reimbursement">KM today</th><th title="Provisional — GPS straight-line estimate, month to date, not for reimbursement">KM MTD</th></tr></thead>
+        <thead><tr><th>DC</th><th>Attendance</th><th>CSPs assigned</th><th>Visits today</th><th title="Provisional — GPS straight-line estimate, not for reimbursement">KM today</th><th title="Provisional — GPS straight-line estimate, month to date, not for reimbursement">KM MTD</th><th title="Map-matched real road distance via OSRM — click 'Calculate exact KM' above">Exact KM today</th><th title="Map-matched real road distance via OSRM — click 'Calculate exact KM' above">Exact KM MTD</th></tr></thead>
         <tbody id="ov-dcs"></tbody>
       </table>
 
@@ -48,6 +52,10 @@ export function renderOverviewView(root: HTMLElement): () => void {
   let timer: ReturnType<typeof setInterval> | null = null;
   let inflight: AbortController | null = null;
   let disposed = false;
+  let lastOverview: OverviewResponse | null = null;
+  const exactResults = new Map<string, { km_today_exact: number | null; km_mtd_exact: number | null }>();
+  const exactBtn = root.querySelector<HTMLButtonElement>('#ov-exact-btn')!;
+  const exactStatusEl = root.querySelector<HTMLElement>('#ov-exact-status')!;
 
   function stat(value: string, label: string, sub: string): HTMLElement {
     const card = document.createElement('article');
@@ -65,8 +73,13 @@ export function renderOverviewView(root: HTMLElement): () => void {
     return card;
   }
 
+  function fmtExact(v: number | null | undefined): string {
+    return v === undefined ? '—' : v === null ? 'n/a' : `${v} km`;
+  }
+
   function render(d: OverviewResponse): void {
     errorBox.hidden = true;
+    lastOverview = d;
 
     statsEl.replaceChildren(
       stat(`${d.attendance.on_duty}/${d.attendance.total_dcs}`, 'DCs on duty', `${d.attendance.ended} ended · ${d.attendance.not_started} not started`),
@@ -77,12 +90,34 @@ export function renderOverviewView(root: HTMLElement): () => void {
       ...d.assignments_by_dc.map((r) => {
         const tr = document.createElement('tr');
         const chip = attendanceChip(r.attendance);
-        tr.append(td(r.dc_name), tdChip(chip.label, chip.className, chip.title), td(String(r.csp_count)), td(String(r.visits_today)), td(r.km_today === undefined ? '—' : `${r.km_today} km`), td(r.km_mtd === undefined ? '—' : `${r.km_mtd} km`));
+        const exact = exactResults.get(r.dc_user_id);
+        tr.append(
+          td(r.dc_name), tdChip(chip.label, chip.className, chip.title), td(String(r.csp_count)), td(String(r.visits_today)),
+          td(r.km_today === undefined ? '—' : `${r.km_today} km`), td(r.km_mtd === undefined ? '—' : `${r.km_mtd} km`),
+          td(fmtExact(exact?.km_today_exact)), td(fmtExact(exact?.km_mtd_exact)),
+        );
         return tr;
       }),
     );
 
     banksEl.textContent = `Banks: ${d.banks.map((b) => `${b.name} (${b.code}) — ${b.csp_count} CSPs, ${b.status}`).join(' · ')}`;
+  }
+
+  async function calculateExactKm(): Promise<void> {
+    if (!dateEl.value) return;
+    exactBtn.disabled = true;
+    exactStatusEl.textContent = 'Calculating exact KM via OSRM (this can take a while)…';
+    try {
+      const res = await getKmExact(dateEl.value);
+      exactResults.clear();
+      for (const r of res.dcs) exactResults.set(r.dc_user_id, { km_today_exact: r.km_today_exact, km_mtd_exact: r.km_mtd_exact });
+      exactStatusEl.textContent = '';
+      if (lastOverview) render(lastOverview);
+    } catch (err) {
+      exactStatusEl.textContent = err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Could not calculate exact KM';
+    } finally {
+      exactBtn.disabled = false;
+    }
   }
 
   async function refresh(showLoading: boolean): Promise<void> {
@@ -125,8 +160,12 @@ export function renderOverviewView(root: HTMLElement): () => void {
     }
   }
   document.addEventListener('visibilitychange', onVisibility);
-  dateEl.addEventListener('change', () => void refresh(true));
+  dateEl.addEventListener('change', () => {
+    exactResults.clear();
+    void refresh(true);
+  });
   root.querySelector<HTMLButtonElement>('#ov-retry')!.addEventListener('click', () => void refresh(true));
+  exactBtn.addEventListener('click', () => void calculateExactKm());
 
   void refresh(true);
   if (!document.hidden) startPolling();
