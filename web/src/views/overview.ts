@@ -77,7 +77,7 @@ export function renderOverviewView(root: HTMLElement): () => void {
       ...d.assignments_by_dc.map((r) => {
         const tr = document.createElement('tr');
         const chip = attendanceChip(r.attendance);
-        tr.append(td(r.dc_name), tdChip(chip.label, chip.className, chip.title), td(String(r.csp_count)), td(String(r.visits_today)), td(r.km_today === undefined ? '—' : `${r.km_today} km`), td(r.km_mtd === undefined ? '—' : `${r.km_mtd} km`), td(r.battery_pct == null ? '—' : `${r.battery_pct}%`));
+        tr.append(td(r.dc_name), tdChip(chip.label, chip.className, chip.title), td(String(r.csp_count)), td(String(r.visits_today)), td(r.km_today === undefined ? '—' : `${r.km_today} km`), td(r.km_mtd === undefined ? '—' : `${r.km_mtd} km`), tdBattery(r.battery_pct));
         return tr;
       }),
     );
@@ -150,6 +150,19 @@ function tdChip(label: string, className: string, title: string): HTMLTableCellE
   span.className = className;
   span.textContent = label;
   if (title) span.title = title;
+  cell.appendChild(span);
+  return cell;
+}
+function tdBattery(pct: number | null | undefined): HTMLTableCellElement {
+  const cell = document.createElement('td');
+  if (pct == null) {
+    cell.textContent = '—';
+    return cell;
+  }
+  const icon = pct <= 15 ? '🪫' : '🔋';
+  const span = document.createElement('span');
+  span.className = `battery-pct${pct <= 15 ? ' battery-low' : ''}`;
+  span.textContent = `${icon} ${pct}%`;
   cell.appendChild(span);
   return cell;
 }

@@ -129,6 +129,13 @@ button:focus-visible {
   font-size: 0.8rem;
   margin: 0;
 }
+.battery-pct {
+  white-space: nowrap;
+}
+.battery-low {
+  color: var(--eko-orange-deep, #c2410c);
+  font-weight: 600;
+}
 .link-btn {
   background: none;
   border: none;
