@@ -8,7 +8,8 @@
  *   HR_ADMIN                                           → Attendance only
  */
 import './style.css';
-import { clearSession, getSession, setUnauthorizedHandler, type Role } from './api/client.ts';
+import { clearSession, getOverview, getSession, setUnauthorizedHandler, type Role } from './api/client.ts';
+import { todayIstDate } from './lib/format.ts';
 import { renderLogin } from './views/login.ts';
 import { renderDayView } from './views/day.ts';
 import { renderLiveView } from './views/live.ts';
@@ -34,7 +35,15 @@ type Route =
   | '#/approvals'
   | '#/all-csps'
   | '#/live'
-  | '#/complaints';
+  | '#/complaints'
+  | '#/sbi';
+
+/** The SBI Visit App report (separate project, same host) shown inside the shell, untouched. */
+const SBI_REPORT_URL = '/gps-tracking/';
+
+function hasSbiSwitch(role: Role): boolean {
+  return role === 'CORPORATE_ADMIN' || role === 'NATIONAL_HEAD';
+}
 
 const app = document.querySelector<HTMLElement>('#app')!;
 let teardown: (() => void) | null = null;
@@ -54,11 +63,11 @@ function tabsFor(role: Role): Array<{ hash: Route; label: string }> {
     case 'HR_ADMIN':
       return [attendance]; // C6: attendance-only visibility
     case 'CORPORATE_ADMIN':
-      return [overview, visits, live, attendance, allCsps, csps, approvals, complaints, scorecard];
+      return [overview, visits, live, attendance, approvals, complaints, scorecard];
     case 'NATIONAL_HEAD':
-      return [overview, visits, live, attendance, allCsps, complaints, scorecard];
+      return [overview, visits, live, attendance, complaints, scorecard];
     case 'CIRCLE_HEAD':
-      return [attendance, visits, live, allCsps, csps, approvals, complaints, scorecard];
+      return [attendance, visits, live, approvals, complaints, scorecard];
     default:
       // Spec (DC): Attendance FIRST; everything else locked until day start.
       return [attendance, visits, myCsps, scorecard];
@@ -98,24 +107,41 @@ function route(): void {
   const role = session.user.role;
   const tabs = tabsFor(role);
   const requested = (location.hash || defaultRoute(role)) as Route;
-  let active = tabs.some((t) => t.hash === requested) ? requested : defaultRoute(role);
+  const sbiOk = hasSbiSwitch(role);
+  let active = tabs.some((t) => t.hash === requested) || (sbiOk && requested === '#/sbi') ? requested : defaultRoute(role);
   if (isGated(role, active)) active = '#/attendance'; // enforced ordering, not just visual
+  const sbiMode = active === '#/sbi';
 
   // Shell: tab nav + logout, then the active view below.
+  // Row 1: logo, DC/SBI switch, user. Row 2: this app's tabs (not in SBI mode, which has its own).
   app.innerHTML = `
-    <nav class="tabs">
-      <img class="nav-logo" src="${ekoLogo}" alt="Eko" />
-      ${tabs
-        .map((t) => {
-          const gated = isGated(role, t.hash);
-          const cls = `tab${t.hash === active ? ' tab-active' : ''}${gated ? ' tab-disabled' : ''}`;
-          const title = gated ? ' title="Mark attendance first"' : '';
-          return `<a href="${gated ? '#/attendance' : t.hash}" class="${cls}"${title}>${t.label}</a>`;
-        })
-        .join('')}
-      <span class="tabs-who">${escapeHtml(`${session.user.name}`)}</span>
-      <button id="nav-logout" type="button" class="tab-logout">Log out</button>
-    </nav>
+    <div class="shell-head">
+      <header class="topnav">
+        <div class="nav-logo-wrap"><img class="nav-logo" src="${ekoLogo}" alt="Eko" /><span class="nav-logo-sub">Kiosk</span></div>
+        ${
+          sbiOk
+            ? `<div class="app-switch" role="group" aria-label="Data source">
+                <a href="${defaultRoute(role)}" class="app-switch-btn${sbiMode ? '' : ' app-switch-dc'}"${sbiMode ? '' : ' aria-current="page"'}>DC Visit App</a>
+                <a href="#/sbi" class="app-switch-btn${sbiMode ? ' app-switch-sbi' : ''}"${sbiMode ? ' aria-current="page"' : ''}>SBI Visit App</a>
+              </div>`
+            : ''
+        }
+        <span class="tabs-who">${escapeHtml(`${session.user.name}`)}</span>
+        <button id="nav-logout" type="button" class="tab-logout">Log out</button>
+      </header>
+      ${
+        sbiMode
+          ? ''
+          : `<nav class="tabs">${tabs
+              .map((t) => {
+                const gated = isGated(role, t.hash);
+                const cls = `tab${t.hash === active ? ' tab-active' : ''}${gated ? ' tab-disabled' : ''}`;
+                const title = gated ? ' title="Mark attendance first"' : '';
+                return `<a href="${gated ? '#/attendance' : t.hash}" class="${cls}"${title}>${t.label}</a>`;
+              })
+              .join('')}</nav>`
+      }
+    </div>
     <div id="view"></div>
   `;
   app.querySelector<HTMLButtonElement>('#nav-logout')!.addEventListener('click', () => {
@@ -124,7 +150,20 @@ function route(): void {
   });
 
   const view = app.querySelector<HTMLElement>('#view')!;
-  if (active === '#/attendance') {
+  if (sbiMode) {
+    view.innerHTML = `<iframe class="sbi-frame" title="SBI Visit App report"></iframe>`;
+    const head = app.querySelector<HTMLElement>('.shell-head')!;
+    const frame = view.querySelector<HTMLIFrameElement>('.sbi-frame')!;
+    frame.style.height = `calc(100vh - ${head.offsetHeight}px)`;
+    // Single sign-on: the report checks this login with our API instead of asking its password.
+    // One authed call first so an expired access token is refreshed before it is handed over.
+    void getOverview(todayIstDate())
+      .catch(() => undefined)
+      .then(() => {
+        const token = getSession()?.access_token;
+        frame.src = token ? `${SBI_REPORT_URL}?sso=${encodeURIComponent(token)}` : SBI_REPORT_URL;
+      });
+  } else if (active === '#/attendance') {
     teardown = renderAttendanceView(view);
   } else if (active === '#/csps') {
     teardown = renderWorkbenchView(view);
