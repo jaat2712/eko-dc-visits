@@ -152,6 +152,13 @@ export interface Repos {
   listTrackPointsForDcDate(tenantId: TenantId, dcUserId: string, istDate: string): Promise<TrackPoint[]>;
   /** Batch: points per DC for one IST date, each list sorted by t. Keyed by dcUserId. */
   listTrackPointsForDcsDate(tenantId: TenantId, dcIds: readonly string[], istDate: string): Promise<Map<string, TrackPoint[]>>;
+  /** Batch: points per DC across an inclusive IST date range (e.g. month-to-date), each list sorted by t. Keyed by dcUserId. */
+  listTrackPointsForDcsRange(
+    tenantId: TenantId,
+    dcIds: readonly string[],
+    fromIstDate: string,
+    toIstDate: string,
+  ): Promise<Map<string, TrackPoint[]>>;
 
   // live location — derived read projection (migration 008), not evidence.
   // Upserted from the same track.chunk op already being processed; newest

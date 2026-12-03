@@ -1092,10 +1092,12 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
         const visits = distinctCspVisits(allVisits); // same CSP twice in a day counts once
 
         const dcIds = dcs.map((d) => d.id);
+        const monthStart = `${q.date!.slice(0, 7)}-01`;
         // One batched read for the whole tenant's attendance + km — not 2×N.
-        const [attendanceDays, trackByDc] = await Promise.all([
+        const [attendanceDays, trackByDc, trackByDcMtd] = await Promise.all([
           repos.getAttendanceDaysForDcDates(scope.tenant_id, dcIds, [q.date]),
           repos.listTrackPointsForDcsDate(scope.tenant_id, dcIds, q.date),
+          repos.listTrackPointsForDcsRange(scope.tenant_id, dcIds, monthStart, q.date),
         ]);
         const statusOf = (dcId: string): "NOT_STARTED" | "ON_DUTY" | "ENDED" => {
           const day = attendanceDays.get(`${dcId}|${q.date!}`);
@@ -1169,6 +1171,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
             attendance: statusOf(dc.id),
             visits_today: visits.filter((v) => v.dc_user_id === dc.id).length,
             km_today: kmForPoints(trackByDc.get(dc.id) ?? []),
+            km_mtd: kmForPoints(trackByDcMtd.get(dc.id) ?? []),
           })),
         });
       });

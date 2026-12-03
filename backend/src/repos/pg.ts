@@ -646,6 +646,31 @@ export class PgRepos implements Repos {
     return out;
   }
 
+  async listTrackPointsForDcsRange(
+    tenantId: TenantId,
+    dcIds: readonly string[],
+    fromIstDate: string,
+    toIstDate: string,
+  ): Promise<Map<string, TrackPoint[]>> {
+    const out = new Map<string, TrackPoint[]>();
+    if (dcIds.length === 0) return out;
+    const { rows } = await this.pool.query(
+      `SELECT c.dc_user_id, p.point FROM track_chunks c,
+              LATERAL jsonb_array_elements(c.points) AS p(point)
+       WHERE c.tenant_id = $1 AND c.dc_user_id = ANY($2::uuid[])
+         AND ((p.point->>'t')::timestamptz AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $3::date AND $4::date
+       ORDER BY c.dc_user_id, p.point->>'t'`,
+      [tenantId, [...dcIds], fromIstDate, toIstDate],
+    );
+    for (const r of rows as Row[]) {
+      const dc = r.dc_user_id as string;
+      const bucket = out.get(dc) ?? [];
+      bucket.push(r.point as TrackPoint);
+      out.set(dc, bucket);
+    }
+    return out;
+  }
+
   async upsertDcLiveLocationIfNewer(loc: DcLiveLocation): Promise<void> {
     await this.pool.query(
       `INSERT INTO dc_live_location (tenant_id, dc_user_id, device_id, lat, lng, accuracy_m, captured_at, server_received_at,

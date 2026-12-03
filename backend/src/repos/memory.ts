@@ -355,6 +355,29 @@ export class MemoryRepos implements Repos {
     return out;
   }
 
+  async listTrackPointsForDcsRange(
+    tenantId: TenantId,
+    dcIds: readonly string[],
+    fromIstDate: string,
+    toIstDate: string,
+  ): Promise<Map<string, TrackPoint[]>> {
+    const IST_OFFSET_MS = 5.5 * 3600 * 1000;
+    const istDateOf = (iso: string) => new Date(new Date(iso).getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+    const want = new Set(dcIds);
+    const out = new Map<string, TrackPoint[]>();
+    for (const c of this.trackChunks.values()) {
+      if (c.tenant_id !== tenantId || !want.has(c.dc_user_id)) continue;
+      const bucket = out.get(c.dc_user_id) ?? [];
+      for (const p of c.points) {
+        const d = istDateOf(p.t);
+        if (d >= fromIstDate && d <= toIstDate) bucket.push(p);
+      }
+      out.set(c.dc_user_id, bucket);
+    }
+    for (const list of out.values()) list.sort((a, b) => a.t.localeCompare(b.t));
+    return out;
+  }
+
   async upsertDcLiveLocationIfNewer(loc: DcLiveLocation): Promise<void> {
     const k = this.key(loc.tenant_id, loc.dc_user_id);
     const cur = this.liveLocations.get(k);

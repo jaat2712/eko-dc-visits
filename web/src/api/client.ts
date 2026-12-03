@@ -577,6 +577,7 @@ export interface OverviewResponse {
     attendance: AttendanceStatus;
     visits_today: number;
     km_today?: number;
+    km_mtd?: number;
   }>;
 }
 
